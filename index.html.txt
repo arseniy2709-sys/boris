@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Among Us: Борис</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #0b0e14;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #e8eef7; user-select: none;
+  }
+  #game { position: fixed; inset: 0; display: block; touch-action: none; }
+  .screen {
+    position: fixed; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 30%, #1b2433, #0b0e14 70%);
+    z-index: 10; padding: 16px; overflow-y: auto;
+  }
+  .screen.active { display: flex; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: 1px; color: #7ef0a8; text-shadow: 0 0 18px #2ecc71; }
+  h2 { font-size: 18px; margin: 10px 0 6px; color: #9fb3c8; }
+  .sub { font-size: 12px; color: #6b7c93; margin-bottom: 18px; }
+  .btn {
+    background: linear-gradient(180deg, #2ecc71, #1e9e54);
+    border: none; border-radius: 14px; color: #06210f;
+    font-weight: 700; font-size: 17px; padding: 14px 26px;
+    margin: 6px; min-width: 220px; cursor: pointer;
+    box-shadow: 0 4px 0 #147a3e, 0 6px 20px rgba(46,204,113,.35);
+    transition: transform .08s;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #147a3e; }
+  .btn.secondary {
+    background: linear-gradient(180deg, #4a5b73, #34455c); color: #dfe9f5;
+    box-shadow: 0 4px 0 #22303f;
+  }
+  .btn.small { min-width: 0; padding: 9px 16px; font-size: 14px; }
+  .panel {
+    background: rgba(20,28,40,.85); border: 1px solid #2a3a52;
+    border-radius: 16px; padding: 14px; width: 100%; max-width: 420px;
+    margin: 8px 0;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 4px; font-size: 14px; }
+  .row label { color: #b8c7da; }
+  select, input {
+    background: #16202e; color: #e8eef7; border: 1px solid #2a3a52;
+    border-radius: 8px; padding: 6px 10px; font-size: 14px; outline: none;
+  }
+  input[type=text] { width: 180px; }
+  .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 0; }
+  .swatch {
+    width: 36px; height: 36px; border-radius: 10px; border: 2px solid #2a3a52;
+    cursor: pointer; transition: .15s;
+  }
+  .swatch.sel { border-color: #7ef0a8; transform: scale(1.12); box-shadow: 0 0 12px #2ecc71; }
+  .hint { font-size: 11px; color: #6b7c93; text-align: center; margin-top: 6px; }
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; padding: 8px 12px;
+    display: none; justify-content: space-between; align-items: center;
+    pointer-events: none; z-index: 5; font-size: 13px;
+  }
+  #hud .chip {
+    background: rgba(11,14,20,.72); border: 1px solid #2a3a52;
+    border-radius: 10px; padding: 6px 12px; font-weight: 600;
+  }
+  #hud .timer { color: #7ef0a8; }
+  #hud .role-boris { color: #ff5b5b; }
+  #hud .role-crew { color: #7fb7ff; }
+  #joystick {
+    position: fixed; left: 22px; bottom: 22px; width: 130px; height: 130px;
+    border-radius: 50%; background: rgba(40,55,75,.35);
+    border: 2px solid rgba(126,240,168,.3); display: none; z-index: 6;
+    touch-action: none;
+  }
+  #stick {
+    position: absolute; left: 40px; top: 40px; width: 50px; height: 50px;
+    border-radius: 50%; background: rgba(126,240,168,.55);
+    box-shadow: 0 0 16px rgba(126,240,168,.5);
+  }
+  #toast {
+    position: fixed; bottom: 160px; left: 50%; transform: translateX(-50%);
+    background: rgba(11,14,20,.9); border: 1px solid #2ecc71; color: #7ef0a8;
+    padding: 8px 16px; border-radius: 10px; font-size: 13px; z-index: 20;
+    display: none; max-width: 90%; text-align: center;
+  }
+  #netCode {
+    width: 100%; max-width: 380px; font-size: 11px; background: #0e1620;
+    color: #7ef0a8; border: 1px solid #2a3a52; border-radius: 8px;
+    padding: 8px; height: 70px; resize: none; margin: 6px 0;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="chip" id="hudRole">Роль: —</div>
+  <div class="chip timer" id="hudTimer">02:00</div>
+  <div class="chip" id="hudStatus">Выживание</div>
+</div>
+
+<div id="joystick"><div id="stick"></div></div>
+
+<div id="toast"></div>
+
+<!-- ГЛАВНОЕ МЕНЮ -->
+<div class="screen active" id="menu">
+  <h1>AMONG US</h1>
+  <div class="sub">Борис идёт за тобой…</div>
+  <button class="btn" onclick="startGame('bots')">🤖 Игра с ботами</button>
+  <button class="btn" onclick="openScreen('lan')">📶 По локальной сети</button>
+  <button class="btn secondary" onclick="openScreen('settings')">⚙️ Настройки и скины</button>
+  <div class="hint">Цель: выжить 2 минуты. Один из 6 — Борис.</div>
+</div>
+
+<!-- НАСТРОЙКИ -->
+<div class="screen" id="settings">
+  <h2>⚙️ Настройки графики</h2>
+  <div class="panel">
+    <div class="row">
+      <label>Качество текстур</label>
+      <select id="optTexture">
+        <option value="low">Низкое</option>
+        <option value="medium" selected>Среднее</option>
+        <option value="high">Высокое</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Тени</label>
+      <select id="optShadows">
+        <option value="off">Выкл</option>
+        <option value="on" selected>Вкл</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Эффекты</label>
+      <select id="optEffects">
+        <option value="low">Низкие</option>
+        <option value="medium" selected>Средние</option>
+        <option value="high">Высокие</option>
+      </select>
+    </div>
+  </div>
+
+  <h2>🎨 Скин персонажа</h2>
+  <div class="panel">
+    <div class="swatch-row" id="skins"></div>
+    <div class="hint">Цвет выбирается для твоего персонажа.</div>
+  </div>
+
+  <h2>🛠 Улучшения</h2>
+  <div class="panel">
+    <div class="row">
+      <label>Скорость (+5% за уровень)</label>
+      <select id="upSpeed">
+        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Сопротивление замедлению</label>
+      <select id="upSlow">
+        <option value="0">0</option><option value="1">1</option><option value="2">2</option>
+      </select>
+    </div>
+    <div class="hint">Улучшения применяются в следующей игре.</div>
+  </div>
+
+  <button class="btn" onclick="saveSettings(); openScreen('menu')">Сохранить</button>
+</div>
+
+<!-- ЛОКАЛЬНАЯ СЕТЬ -->
+<div class="screen" id="lan">
+  <h2>📶 По локальной сети</h2>
+  <div class="panel">
+    <div class="row">
+      <label>Твой ник</label>
+      <input type="text" id="nick" value="Игрок" maxlength="12">
+    </div>
+    <button class="btn small" onclick="createRoom()">Создать комнату (хост)</button>
+    <div class="hint">Хост получает код — отправь его друзьям.</div>
+    <textarea id="netCode" readonly placeholder="Код комнаты появится здесь…"></textarea>
+    <button class="btn small secondary" onclick="copyCode()">📋 Копировать код</button>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <label>Присоединиться</label>
+    </div>
+    <textarea id="joinCode" placeholder="Вставь код хоста сюда…"></textarea>
+    <button class="btn small" onclick="joinRoom()">Подключиться</button>
+    <div class="hint" id="lanStatus"></div>
+  </div>
+  <button class="btn secondary" onclick="openScreen('menu')">Назад</button>
+</div>
+
+<script>
+/* ============================================================
+   Among Us: Борис — 2D игра
+   ============================================================ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- Настройки ---------- */
+const settings = {
+  texture: 'medium',
+  shadows: 'on',
+  effects: 'medium',
+  skin: 0,
+  upSpeed: 0,
+  upSlow: 0
+};
+
+const SKINS = [
+  '#e74c3c', '#3498db', '#f1c40f', '#9b59b6',
+  '#2ecc71', '#e67e22', '#1abc9c', '#ecf0f1'
+];
+
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem('au_boris_settings') || '{}');
+    Object.assign(settings, s);
+  } catch(e) {}
+  document.getElementById('optTexture').value = settings.texture;
+  document.getElementById('optShadows').value = settings.shadows;
+  document.getElementById('optEffects').value = settings.effects;
+  document.getElementById('upSpeed').value = settings.upSpeed;
+  document.getElementById('upSlow').value = settings.upSlow;
+  buildSkins();
+}
+function saveSettings() {
+  settings.texture = document.getElementById('optTexture').value;
+  settings.shadows = document.getElementById('optShadows').value;
+  settings.effects = document.getElementById('optEffects').value;
+  settings.upSpeed = +document.getElementById('upSpeed').value;
+  settings.upSlow = +document.getElementById('upSlow').value;
+  localStorage.setItem('au_boris_settings', JSON.stringify(settings));
+}
+function buildSkins() {
+  const box = document.getElementById('skins');
+  box.innerHTML = '';
+  SKINS.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'swatch' + (i === settings.skin ? ' sel' : '');
+    d.style.background = c;
+    d.onclick = () => { settings.skin = i; buildSkins(); };
+    box.appendChild(d);
+  });
+}
+loadSettings();
+
+/* ---------- Экраны ---------- */
+function openScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById(id);
+  if (el) el.classList.add('active');
+}
+function hideAllScreens() {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+}
+function toast(msg, ms=1600) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.style.display = 'none', ms);
+}
+
+/* ============================================================
+   ИГРОВАЯ ЛОГИКА
+   ============================================================ */
+
+const GAME = {
+  state: 'menu', // menu | play | end
+  mode: 'bots',  // bots | lan
+  players: [],   // {id, name, x, y, color, isBoris, alive, slowUntil, angle, ...}
+  borisId: null,
+  playerId: 0,   // локальный игрок
+  map: null,
+  timeLeft: 120,
+  borisWait: 5,  // Борис ждёт, пока все разбегутся
+  borisHunting: false,
+  particles: [],
+  sounds: [],
+  ended: false,
+  winner: null
+};
+
+const PLAYER_SIZE = 34;      // ширина персонажа
+const PLAYER_RADIUS = 17;
+const BASE_SPEED = 150;      // px/сек
+const BORIS_MULT = 1.25;
+const SLOW_MULT = 1 / 1.5;
+const SLOW_TIME = 3.0;
+const KILL_RANGE = PLAYER_SIZE * 3; // 3 ширины персонажа
+const MAP_PAD = 40;
+
+/* ---------- Карта-корабль ---------- */
+function buildMap() {
+  // Комнаты и коридоры корабля (прямоугольники)
+  // Координаты в виртуальном пространстве, потом масштабируем под экран
+  const rooms = [
+    { x: 80,  y: 80,  w: 260, h: 180, name: 'Реактор' },
+    { x: 380, y: 60,  w: 300, h: 140, name: 'Столовая' },
+    { x: 720, y: 80,  w: 220, h: 200, name: 'Оружейная' },
+    { x: 80,  y: 320, w: 200, h: 160, name: 'Электрика' },
+    { x: 330, y: 280, w: 340, h: 120, name: 'Коридор' },
+    { x: 720, y: 340, w: 220, h: 160, name: 'Навигация' },
+    { x: 120, y: 540, w: 260, h: 150, name: 'Медпункт' },
+    { x: 430, y: 470, w: 240, h: 140, name: 'Щиты' },
+    { x: 720, y: 560, w: 220, h: 150, name: 'Двигатели' },
+    { x: 300, y: 420, w: 160, h: 80,  name: 'Переход' },
+    { x: 600, y: 220, w: 140, h: 80,  name: 'Переход' }
+  ];
+  const vw = 1020, vh = 760;
+  const sx = W / vw, sy = H / vh;
+  const scale = Math.min(sx, sy);
+  const ox = (W - vw * scale) / 2;
+  const oy = (H - vh * scale) / 2;
+  return { rooms, vw, vh, scale, ox, oy };
+}
+
+function worldToScreen(x, y) {
+  const m = GAME.map;
+  return { x: m.ox + x * m.scale, y: m.oy + y * m.scale };
+}
+function screenToWorld(x, y) {
+  const m = GAME.map;
+  return { x: (x - m.ox) / m.scale, y: (y - m.oy) / m.scale };
+}
+
+// Проверка, находится ли точка в комнате (с запасом)
+function inRoom(x, y, pad = 0) {
+  const m = GAME.map;
+  for (const r of m.rooms) {
+    if (x > r.x + pad && x < r.x + r.w - pad &&
+        y > r.y + pad && y < r.y + r.h - pad) return true;
+  }
+  return false;
+}
+
+// Скольжение по стенам: пытаемся двигать по X и Y отдельно
+function moveWithCollision(p, dx, dy) {
+  const r = PLAYER_RADIUS;
+  // X
+  let nx = p.x + dx;
+  if (inRoom(nx, p.y, r)) p.x = nx;
+  // Y
+  let ny = p.y + dy;
+  if (inRoom(p.x, ny, r)) p.y = ny;
+}
+
+/* ---------- Генерация мира ---------- */
+function generateWorld(count, localId) {
+  const m = buildMap();
+  GAME.map = m;
+
+  const spawns = [
+    { x: 210, y: 170 }, { x: 530, y: 130 }, { x: 830, y: 180 },
+    { x: 180, y: 400 }, { x: 500, y: 340 }, { x: 830, y: 420 }
+  ];
+
+  const players = [];
+  const names = ['Ты', 'Алекс', 'Мия', 'Дима', 'Катя', 'Лёша'];
+  for (let i = 0; i < count; i++) {
+    const sp = spawns[i % spawns.length];
+    players.push({
+      id: i,
+      name: i === localId ? (document.getElementById('nick').value || 'Ты') : names[i] || ('Бот' + i),
+      x: sp.x, y: sp.y,
+      color: i === localId ? SKINS[settings.skin] : SKINS[i % SKINS.length],
+      isBoris: false,
+      alive: true,
+      slowUntil: 0,
+      angle: 0,
+      isLocal: i === localId,
+      // для ботов
+      aiTarget: null,
+      aiTimer: 0,
+      killCooldown: 0,
+      // анимация
+      stepPhase: 0,
+      dead: false
+    });
+  }
+
+  // Случайный Борис
+  const bi = Math.floor(Math.random() * count);
+  players[bi].isBoris = true;
+  players[bi].name = 'Борис';
+  players[bi].color = '#2ecc71';
+  GAME.borisId = bi;
+  GAME.players = players;
+
+  // Шампуни «Деда Олега»
+  const shampoos = [];
+  for (let i = 0; i < 14; i++) {
+    const room = m.rooms[Math.floor(Math.random() * m.rooms.length)];
+    shampoos.push({
+      x: room.x + 30 + Math.random() * (room.w - 60),
+      y: room.y + 30 + Math.random() * (room.h - 60),
+      active: true
+    });
+  }
+  GAME.shampoos = shampoos;
+
+  GAME.timeLeft = 120;
+  GAME.borisWait = 5;
+  GAME.borisHunting = false;
+  GAME.particles = [];
+  GAME.ended = false;
+  GAME.winner = null;
+  GAME.playerId = localId;
+  GAME.state = 'play';
+
+  hideAllScreens();
+  document.getElementById('hud').style.display = 'flex';
+  const isBoris = players[localId].isBoris;
+  document.getElementById('hudRole').textContent = isBoris ? 'Роль: БОРИС' : 'Роль: Экипаж';
+  document.getElementById('hudRole').className = 'chip ' + (isBoris ? 'role-boris' : 'role-crew');
+}
+
+/* ---------- Управление ---------- */
+const input = { dx: 0, dy: 0, active: false };
+const joystick = document.getElementById('joystick');
+const stick = document.getElementById('stick');
+let joyCenter = { x: 0, y: 0 };
+let joyPointer = null;
+
+function setupJoystick() {
+  if (GAME.state !== 'play') { joystick.style.display = 'none'; return; }
+  joystick.style.display = 'block';
+  const rect = joystick.getBoundingClientRect();
+  joyCenter = { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
+}
+
+joystick.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  joyPointer = t.identifier;
+  updateStick(t.clientX, t.clientY);
+}, { passive: false });
+joystick.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyPointer) updateStick(t.clientX, t.clientY);
+  }
+}, { passive: false });
+joystick.addEventListener('touchend', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyPointer) {
+      joyPointer = null;
+      input.dx = 0; input.dy = 0; input.active = false;
+      stick.style.left = '40px'; stick.style.top = '40px';
+    }
+  }
+}, { passive: false });
+
+function updateStick(cx, cy) {
+  let dx = cx - joyCenter.x;
+  let dy = cy - joyCenter.y;
+  const max = 45;
+  const len = Math.hypot(dx, dy);
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  stick.style.left = (40 + dx) + 'px';
+  stick.style.top = (40 + dy) + 'px';
+  input.dx = dx / max;
+  input.dy = dy / max;
+  input.active = Math.hypot(input.dx, input.dy) > 0.1;
+}
+
+// Клавиатура (для ПК-теста)
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function getInputVector() {
+  let dx = input.dx, dy = input.dy;
+  if (keys['a'] || keys['arrowleft']) dx = -1;
+  if (keys['d'] || keys['arrowright']) dx = 1;
+  if (keys['w'] || keys['arrowup']) dy = -1;
+  if (keys['s'] || keys['arrowdown']) dy = 1;
+  const len = Math.hypot(dx, dy);
+  if (len > 1) { dx /= len; dy /= len; }
+  return { dx, dy };
+}
+
+/* ---------- Обновление ---------- */
+let lastTime = 0;
+let gameTime = 0;
+
+function update(dt) {
+  if (GAME.state !== 'play') return;
+  gameTime += dt;
+
+  // Таймер
+  GAME.timeLeft -= dt;
+  if (GAME.timeLeft <= 0 && !GAME.ended) {
+    GAME.timeLeft = 0;
+    endGame('crew');
+  }
+
+  // Борис ждёт
+  if (GAME.borisWait > 0) {
+    GAME.borisWait -= dt;
+    if (GAME.borisWait <= 0) {
+      GAME.borisHunting = true;
+      toast('Борис пошёл на охоту!', 2000);
+    }
+  }
+
+  const players = GAME.players;
+  const local = players[GAME.playerId];
+  const boris = players[GAME.borisId];
+
+  // Управление локальным игроком
+  if (local && local.alive && !local.dead) {
+    const { dx, dy } = getInputVector();
+    if (dx !== 0 || dy !== 0) {
+      const speedMul = (1 + settings.upSpeed * 0.05) * (local.isBoris ? BORIS_MULT : 1);
+      let sp = BASE_SPEED * speedMul;
+      if (gameTime < local.slowUntil) sp *= SLOW_MULT * (1 - settings.upSlow * 0.15);
+      const nx = dx * sp * dt;
+      const ny = dy * sp * dt;
+      moveWithCollision(local, nx, ny);
+      local.angle = Math.atan2(dy, dx);
+      local.stepPhase += dt * 10;
+    }
+  }
+
+  // Боты
+  for (const p of players) {
+    if (p.isLocal || !p.alive || p.dead) continue;
+    updateBot(p, dt, boris, local);
+  }
+
+  // Борис: аура и убийство
+  if (boris && boris.alive && !boris.dead) {
+    updateBoris(boris, dt, players);
+  }
+
+  // Шампуни
+  for (const p of players) {
+    if (!p.alive || p.dead) continue;
+    for (const s of GAME.shampoos) {
+      if (!s.active) continue;
+      const d = Math.hypot(p.x - s.x, p.y - s.y);
+      if (d < PLAYER_RADIUS + 12) {
+        s.active = false;
+        p.slowUntil = gameTime + SLOW_TIME;
+        if (p.isLocal) toast('Шампунь Деда Олега! Замедление', 1400);
+        spawnParticles(s.x, s.y, '#2ecc71', 14);
+      }
+    }
+  }
+
+  // Частицы
+  for (let i = GAME.particles.length - 1; i >= 0; i--) {
+    const pt = GAME.particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) GAME.particles.splice(i, 1);
+  }
+
+  // Проверка победы/поражения
+  if (!GAME.ended) {
+    const aliveCrew = players.filter(p => p.alive && !p.isBoris).length;
+    if (aliveCrew === 0) {
+      endGame('boris');
+    } else if (!boris || !boris.alive) {
+      endGame('crew');
+    }
+  }
+
+  // HUD
+  updateHUD();
+}
+
+function updateBot(p, dt, boris, local) {
+  // Если бот — Борис, им управляет updateBoris
+  if (p.isBoris) return;
+
+  // Боты-экипаж: убегают от Бориса, бродят
+  p.aiTimer -= dt;
+  let targetX = p.x, targetY = p.y;
+
+  if (boris && boris.alive && GAME.borisHunting) {
+    const d = Math.hypot(p.x - boris.x, p.y - boris.y);
+    if (d < 260) {
+      // Убегаем
+      const ang = Math.atan2(p.y - boris.y, p.x - boris.x);
+      targetX = p.x + Math.cos(ang) * 100;
+      targetY = p.y + Math.sin(ang) * 100;
+    } else if (p.aiTimer <= 0) {
+      // Случайная точка в комнате
+      const m = GAME.map;
+      const room = m.rooms[Math.floor(Math.random() * m.rooms.length)];
+      p.aiTarget = {
+        x: room.x + 30 + Math.random() * (room.w - 60),
+        y: room.y + 30 + Math.random() * (room.h - 60)
+      };
+      p.aiTimer = 2 + Math.random() * 3;
+    }
+  } else if (p.aiTimer <= 0) {
+    const m = GAME.map;
+    const room = m.rooms[Math.floor(Math.random() * m.rooms.length)];
+    p.aiTarget = {
+      x: room.x + 30 + Math.random() * (room.w - 60),
+      y: room.y + 30 + Math.random() * (room.h - 60)
+    };
+    p.aiTimer = 2 + Math.random() * 3;
+  }
+
+  if (p.aiTarget) {
+    targetX = p.aiTarget.x;
+    targetY = p.aiTarget.y;
+  }
+
+  const dx = targetX - p.x;
+  const dy = targetY - p.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 8) {
+    const sp = BASE_SPEED * 0.85 * (gameTime < p.slowUntil ? SLOW_MULT : 1);
+    const nx = (dx / dist) * sp * dt;
+    const ny = (dy / dist) * sp * dt;
+    moveWithCollision(p, nx, ny);
+    p.angle = Math.atan2(dy, dx);
+    p.stepPhase += dt * 8;
+  }
+}
+
+function updateBoris(b, dt, players) {
+  if (!GAME.borisHunting) return;
+
+  // Если Борис — бот (не локальный), он охотится
+  if (!b.isLocal) {
+    // Ищем ближайшую жертву
+    let target = null, best = Infinity;
+    for (const p of players) {
+      if (p === b || !p.alive || p.dead) continue;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < best) { best = d; target = p; }
+    }
+    if (target) {
+      const dx = target.x - b.x;
+      const dy = target.y - b.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > KILL_RANGE * 0.85) {
+        const sp = BASE_SPEED * BORIS_MULT * (gameTime < b.slowUntil ? SLOW_MULT : 1);
+        const nx = (dx / dist) * sp * dt;
+        const ny = (dy / dist) * sp * dt;
+        moveWithCollision(b, nx, ny);
+        b.angle = Math.atan2(dy, dx);
+        b.stepPhase += dt * 10;
+      } else {
+        // Встаёт спиной и стреляет
+        b.angle = Math.atan2(-dy, -dx); // спиной к жертве
+        b.killCooldown -= dt;
+        if (b.killCooldown <= 0) {
+          killPlayer(target, b);
+          b.killCooldown = 1.5;
+        }
+      }
+    }
+  } else {
+    // Локальный Борис: убивает по кнопке/автоматически при сближении
+    for (const p of players) {
+      if (p === b || !p.alive || p.dead) continue;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < KILL_RANGE) {
+        b.killCooldown -= dt;
+        if (b.killCooldown <= 0) {
+          killPlayer(p, b);
+          b.killCooldown = 1.2;
+        }
+      }
+    }
+  }
+}
+
+function killPlayer(victim, killer) {
+  if (!victim.alive || victim.dead) return;
+  victim.alive = false;
+  victim.dead = true;
+  spawnParticles(victim.x, victim.y, '#2ecc71', 24);
+  if (victim.isLocal) {
+    toast('Ты заражён зелёной аурой Бориса!', 2500);
+  }
+  // Если локальный игрок убит — он не может двигаться
+  if (victim.isLocal) {
+    input.dx = 0; input.dy = 0; input.active = false;
+    joystick.style.display = 'none';
+  }
+}
+
+function spawnParticles(x, y, color, count) {
+  const quality = settings.effects === 'low' ? 0.4 : settings.effects === 'medium' ? 0.7 : 1;
+  const n = Math.floor(count * quality);
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 30 + Math.random() * 120;
+    GAME.particles.push({
+      x, y,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp,
+      life: 0.5 + Math.random() * 0.6,
+      maxLife: 1.1,
+      color,
+      size: 2 + Math.random() * 4
+    });
+  }
+}
+
+function updateHUD() {
+  const t = Math.max(0, GAME.timeLeft);
+  const mm = Math.floor(t / 60);
+  const ss = Math.floor(t % 60);
+  document.getElementById('hudTimer').textContent =
+    String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+
+  const local = GAME.players[GAME.playerId];
+  const status = document.getElementById('hudStatus');
+  if (!local.alive) status.textContent = 'Мёртв';
+  else if (local.isBoris) status.textContent = GAME.borisHunting ? 'Охота' : 'Ожидание';
+  else status.textContent = 'Выживание';
+}
+
+/* ---------- Отрисовка ---------- */
+function render() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Фон
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, W, H);
+
+  if (GAME.state !== 'play' && GAME.state !== 'end') return;
+
+  const m = GAME.map;
+  ctx.save();
+
+  // Рисуем комнаты (пол)
+  for (const r of m.rooms) {
+    const p1 = worldToScreen(r.x, r.y);
+    const w = r.w * m.scale;
+    const h = r.h * m.scale;
+    // Пол
+    const grad = ctx.createLinearGradient(p1.x, p1.y, p1.x, p1.y + h);
+    if (settings.texture === 'low') {
+      ctx.fillStyle = '#1c2636';
+    } else {
+      grad.addColorStop(0, '#243044');
+      grad.addColorStop(1, '#1a2332');
+      ctx.fillStyle = grad;
+    }
+    ctx.fillRect(p1.x, p1.y, w, h);
+
+    // Текстура (полосы)
+    if (settings.texture !== 'low') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+      ctx.lineWidth = 1;
+      const step = settings.texture === 'high' ? 18 : 28;
+      for (let x = p1.x; x < p1.x + w; x += step) {
+        ctx.beginPath(); ctx.moveTo(x, p1.y); ctx.lineTo(x, p1.y + h); ctx.stroke();
+      }
+      for (let y = p1.y; y < p1.y + h; y += step) {
+        ctx.beginPath(); ctx.moveTo(p1.x, y); ctx.lineTo(p1.x + w, y); ctx.stroke();
+      }
+    }
+
+    // Стены
+    ctx.strokeStyle = '#3a4d68';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(p1.x, p1.y, w, h);
+
+    // Тень
+    if (settings.shadows === 'on') {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(p1.x + 4, p1.y + 4, w, h);
+    }
+
+    // Название комнаты
+    if (settings.texture !== 'low') {
+      ctx.fillStyle = 'rgba(160,190,220,0.35)';
+      ctx.font = `${Math.max(9, 11 * m.scale)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(r.name, p1.x + w/2, p1.y + 16);
+    }
+  }
+
+  // Шампуни
+  for (const s of GAME.shampoos) {
+    if (!s.active) continue;
+    const p = worldToScreen(s.x, s.y);
+    const r = 10 * m.scale;
+    // Свечение
+    if (settings.effects !== 'low') {
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2.5);
+      g.addColorStop(0, 'rgba(46,204,113,0.5)');
+      g.addColorStop(1, 'rgba(46,204,113,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r * 2.5, 0, Math.PI*2); ctx.fill();
+    }
+    // Бутылка
+    ctx.fillStyle = '#2ecc71';
+    ctx.beginPath();
+    ctx.roundRect(p.x - r*0.6, p.y - r, r*1.2, r*2, r*0.3);
+    ctx.fill();
+    ctx.fillStyle = '#145a32';
+    ctx.fillRect(p.x - r*0.3, p.y - r*1.15, r*0.6, r*0.3);
+    // Этикетка
+    ctx.fillStyle = '#d4f5e0';
+    ctx.fillRect(p.x - r*0.45, p.y - r*0.3, r*0.9, r*0.6);
+  }
+
+  // Частицы
+  for (const pt of GAME.particles) {
+    const p = worldToScreen(pt.x, pt.y);
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, pt.size * m.scale, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Игроки
+  const local = GAME.players[GAME.playerId];
+  const boris = GAME.players[GAME.borisId];
+
+  // Аура Бориса (до отрисовки персонажей)
+  if (boris && boris.alive && !boris.dead) {
+    const bp = worldToScreen(boris.x, boris.y);
+    const pulse = 1 + Math.sin(gameTime * 4) * 0.12;
+    const auraR = KILL_RANGE * m.scale * pulse;
+    if (settings.effects !== 'low') {
+      const g = ctx.createRadialGradient(bp.x, bp.y, 0, bp.x, bp.y, auraR);
+      g.addColorStop(0, 'rgba(46,204,113,0.28)');
+      g.addColorStop(0.6, 'rgba(46,204,113,0.10)');
+      g.addColorStop(1, 'rgba(46,204,113,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(bp.x, bp.y, auraR, 0, Math.PI*2); ctx.fill();
+    }
+    // Пузырьки вони
+    if (settings.effects === 'high') {
+      for (let i = 0; i < 6; i++) {
+        const a = gameTime * 1.3 + i * Math.PI/3;
+        const rr = auraR * (0.4 + 0.2 * Math.sin(gameTime * 2 + i));
+        ctx.fillStyle = 'rgba(100,255,150,0.18)';
+        ctx.beginPath();
+        ctx.arc(bp.x + Math.cos(a) * rr, bp.y + Math.sin(a) * rr, 4 * m.scale, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  for (const p of GAME.players) {
+    const sp = worldToScreen(p.x, p.y);
+    const r = PLAYER_RADIUS * m.scale;
+    const isLocal = p.isLocal;
+
+    // Мёртвые — полупрозрачный труп
+    if (!p.alive) {
+      ctx.globalAlpha = 0.35;
+    }
+
+    // Тень
+    if (settings.shadows === 'on') {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + r * 0.9, r * 0.9, r * 0.45, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // Тело (Among Us стиль: капсула)
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(p.angle);
+
+    // Рюкзак
+    ctx.fillStyle = shade(p.color, -30);
+    ctx.beginPath();
+    ctx.roundRect(-r * 1.15, -r * 0.55, r * 0.55, r * 1.1, r * 0.2);
+    ctx.fill();
+
+    // Тело
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.75, -r * 0.9, r * 1.5, r * 1.8, r * 0.6);
+    ctx.fill();
+
+    // Визор
+    ctx.fillStyle = '#9fd8ff';
+    ctx.beginPath();
+    ctx.roundRect(r * 0.15, -r * 0.45, r * 0.55, r * 0.45, r * 0.18);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath();
+    ctx.roundRect(r * 0.25, -r * 0.4, r * 0.2, r * 0.15, r * 0.08);
+    ctx.fill();
+
+    // Если Борис — корона/метка
+    if (p.isBoris && GAME.borisHunting) {
+      ctx.fillStyle = '#ff5b5b';
+      ctx.beginPath();
+      ctx.arc(0, -r * 1.3, r * 0.25, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Имя
+    if (settings.texture !== 'low') {
+      ctx.fillStyle = p.isBoris ? '#ff8080' : '#cfe3f7';
+      ctx.font = `bold ${Math.max(9, 10 * m.scale)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(p.name, sp.x, sp.y - r * 1.6);
+    }
+
+    // Метка локального игрока
+    if (isLocal && p.alive) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r * 1.5, 0, Math.PI*2);
+      ctx.stroke();
+    }
+
+    // Замедление
+    if (p.alive && gameTime < p.slowUntil) {
+      ctx.fillStyle = 'rgba(46,204,113,0.5)';
+      ctx.font = `${Math.max(8, 9 * m.scale)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('🐌', sp.x, sp.y - r * 1.9);
+    }
+
+    ctx.globalAlpha = 1;
+  }
+
+  // Если локальный игрок мёртв — затемнение
+  if (local && !local.alive) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ff5b5b';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Ты заражён…', W/2, H/2 - 10);
+    ctx.fillStyle = '#9fb3c8';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('Наблюдение за выжившими', W/2, H/2 + 18);
+  }
+
+  // Если локальный игрок — Борис, показываем подсказку
+  if (local && local.isBoris && local.alive && GAME.borisHunting) {
+    ctx.fillStyle = 'rgba(255,91,91,0.9)';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Ты — Борис. Найди и зарази всех!', W/2, 40);
+  }
+
+  ctx.restore();
+}
+
+function shade(hex, amt) {
+  const c = hex.replace('#', '');
+  const num = parseInt(c, 16);
+  let r = (num >> 16) + amt;
+  let g = ((num >> 8) & 0xff) + amt;
+  let b = (num & 0xff) + amt;
+  r = Math.max(0, Math.min(255, r));
+  g = Math.max(0, Math.min(255, g));
+  b = Math.max(0, Math.min(255, b));
+  return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+}
+
+/* ---------- Игровой цикл ---------- */
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0);
+  lastTime = ts;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---------- Старт / конец игры ---------- */
+function startGame(mode) {
+  saveSettings();
+  GAME.mode = mode;
+  GAME.state = 'play';
+  // В режиме ботов — 6 участников, локальный id = 0
+  generateWorld(6, 0);
+  setupJoystick();
+  gameTime = 0;
+  GAME.borisHunting = false;
+  toast('Один из вас — Борис. Беги!', 2200);
+  // Сброс таймера ожидания
+  GAME.borisWait = 5;
+}
+
+function endGame(winner) {
+  if (GAME.ended) return;
+  GAME.ended = true;
+  GAME.winner = winner;
+  GAME.state = 'end';
+  joystick.style.display = 'none';
+  document.getElementById('hud').style.display = 'none';
+
+  // Экран результата
+  const local = GAME.players[GAME.playerId];
+  let title, sub, color;
+  if (winner === 'crew') {
+    title = 'Победа экипажа!';
+    sub = 'Вы выжили 2 минуты.';
+    color = '#7ef0a8';
+  } else {
+    title = 'Борис победил!';
+    sub = 'Все заражены зелёной аурой.';
+    color = '#ff5b5b';
+  }
+  if (local && !local.alive) {
+    sub += ' (Ты был заражён)';
+  }
+
+  const div = document.createElement('div');
+  div.className = 'screen active';
+  div.style.zIndex = 30;
+  div.innerHTML = `
+    <h1 style="color:${color};text-shadow:0 0 20px ${color}">${title}</h1>
+    <div class="sub">${sub}</div>
+    <button class="btn" onclick="this.parentElement.remove(); openScreen('menu')">В меню</button>
+    <button class="btn secondary" onclick="this.parentElement.remove(); startGame('${GAME.mode}')">Играть снова</button>
+  `;
+  document.body.appendChild(div);
+}
+
+/* ============================================================
+   ЛОКАЛЬНАЯ СЕТЬ (WebRTC, без сервера, ручной обмен кодом)
+   ============================================================ */
+let peer = null;
+let dataChannel = null;
+let isHost = false;
+const net = {
+  players: {},
+  localId: 0,
+  running: false
+};
+
+async function createRoom() {
+  if (peer) { toast('Комната уже создана'); return; }
+  isHost = true;
+  document.getElementById('lanStatus').textContent = 'Создание комнаты…';
+  peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  dataChannel = peer.createDataChannel('game');
+  setupDataChannel();
+
+  peer.onicecandidate = e => {
+    if (e.candidate) {
+      // Собираем код после завершения
+    }
+  };
+
+  const offer = await peer.createOffer();
+  await peer.setLocalDescription(offer);
+
+  // Ждём ICE
+  await waitIce(peer);
+  const code = btoa(JSON.stringify(peer.localDescription));
+  document.getElementById('netCode').value = code;
+  document.getElementById('lanStatus').textContent = 'Код готов. Отправь его другу.';
+}
+
+function waitIce(pc) {
+  return new Promise(resolve => {
+    if (pc.iceGatheringState === 'complete') { resolve(); return; }
+    const check = () => {
+      if (pc.iceGatheringState === 'complete') {
+        pc.removeEventListener('icegatheringstatechange', check);
+        resolve();
+      }
+    };
+    pc.addEventListener('icegatheringstatechange', check);
+    setTimeout(resolve, 4000); // таймаут
+  });
+}
+
+async function joinRoom() {
+  const code = document.getElementById('joinCode').value.trim();
+  if (!code) { toast('Вставь код хоста'); return; }
+  try {
+    const desc = JSON.parse(atob(code));
+    peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    peer.ondatachannel = e => {
+      dataChannel = e.channel;
+      setupDataChannel();
+    };
+    await peer.setRemoteDescription(desc);
+    const answer = await peer.createAnswer();
+    await peer.setLocalDescription(answer);
+    await waitIce(peer);
+    document.getElementById('lanStatus').textContent = 'Подключение…';
+  } catch (e) {
+    toast('Ошибка кода');
+  }
+}
+
+function setupDataChannel() {
+  dataChannel.onopen = () => {
+    toast('Соединение установлено!', 2000);
+    document.getElementById('lanStatus').textContent = 'Подключено';
+    if (isHost) {
+      // Хост запускает игру и рассылает начальное состояние
+      GAME.mode = 'lan';
+      GAME.state = 'play';
+      generateWorld(6, 0); // id 0 — хост
+      GAME.playerId = 0;
+      setupJoystick();
+      gameTime = 0;
+      GAME.borisHunting = false;
+      GAME.borisWait = 5;
+      hideAllScreens();
+      document.getElementById('hud').style.display = 'flex';
+      toast('Ты хост. Один из вас — Борис.', 2200);
+      // Отправляем инициализацию
+      sendNet({ type: 'init', players: GAME.players.map(p => ({
+        id: p.id, name: p.name, x: p.x, y: p.y,
+        color: p.color, isBoris: p.isBoris, alive: p.alive
+      })), borisId: GAME.borisId });
+    } else {
+      // Клиент ждёт init
+      GAME.mode = 'lan';
+      GAME.state = 'play';
+      GAME.players = [];
+      GAME.playerId = 1; // клиент id = 1
+      GAME.borisId = null;
+      // Пока ждём
+    }
+    setupNetSync();
+  };
+  dataChannel.onmessage = e => {
+    try {
+      const msg = JSON.parse(e.data);
+      handleNet(msg);
+    } catch (err) {}
+  };
+  dataChannel.onclose = () => {
+    toast('Соединение потеряно');
+  };
+}
+
+function sendNet(obj) {
+  if (dataChannel && dataChannel.readyState === 'open') {
+    dataChannel.send(JSON.stringify(obj));
+  }
+}
+
+function handleNet(msg) {
+  if (msg.type === 'init') {
+    // Клиент получает состав
+    GAME.players = msg.players.map(p => ({
+      ...p,
+      alive: p.alive !== false,
+      slowUntil: 0,
+      angle: 0,
+      isLocal: p.id === GAME.playerId,
+      aiTarget: null,
+      aiTimer: 0,
+      killCooldown: 0,
+      stepPhase: 0,
+      dead: false
+    }));
+    GAME.borisId = msg.borisId;
+    GAME.borisWait = msg.borisWait || 5;
+    GAME.borisHunting = false;
+    GAME.timeLeft = msg.timeLeft || 120;
+    // У клиента локальный игрок — тот, у кого id 1 (если есть)
+    const localIdx = GAME.players.findIndex(p => p.id === GAME.playerId);
+    if (localIdx === -1) {
+      // fallback: берём первого не-хоста
+      GAME.playerId = GAME.players[1] ? GAME.players[1].id : 0;
+    }
+    GAME.players.forEach(p => p.isLocal = (p.id === GAME.playerId));
+    hideAllScreens();
+    document.getElementById('hud').style.display = 'flex';
+    setupJoystick();
+    const isBoris = GAME.players.find(p => p.id === GAME.playerId)?.isBoris;
+    document.getElementById('hudRole').textContent = isBoris ? 'Роль: БОРИС' : 'Роль: Экипаж';
+    document.getElementById('hudRole').className = 'chip ' + (isBoris ? 'role-boris' : 'role-crew');
+  }
+  if (msg.type === 'state') {
+    // Обновляем позиции/состояния
+    for (const up of msg.players) {
+      const p = GAME.players.find(x => x.id === up.id);
+      if (p) {
+        p.x = up.x; p.y = up.y;
+        p.alive = up.alive;
+        p.angle = up.angle;
+        p.slowUntil = up.slowUntil;
+      }
+    }
+    GAME.timeLeft = msg.timeLeft;
+    GAME.borisWait = msg.borisWait;
+    GAME.borisHunting = msg.borisHunting;
+    if (msg.ended && !GAME.ended) {
+      endGame(msg.winner);
+    }
+  }
+}
+
+// Синхронизация: хост шлёт состояние
+function setupNetSync() {
+  if (!isHost) return;
+  setInterval(() => {
+    if (GAME.state !== 'play') return;
+    sendNet({
+      type: 'state',
+      players: GAME.players.map(p => ({
+        id: p.id, x: p.x, y: p.y, alive: p.alive, angle: p.angle, slowUntil: p.slowUntil
+      })),
+      timeLeft: GAME.timeLeft,
+      borisWait: GAME.borisWait,
+      borisHunting: GAME.borisHunting,
+      ended: GAME.ended,
+      winner: GAME.winner
+    });
+  }, 60);
+}
+
+function copyCode() {
+  const ta = document.getElementById('netCode');
+  ta.select();
+  document.execCommand('copy');
+  toast('Код скопирован');
+}
+
+// Для клиента: отправлять свою позицию хосту
+setInterval(() => {
+  if (GAME.mode === 'lan' && GAME.state === 'play' && !isHost && dataChannel && dataChannel.readyState === 'open') {
+    const local = GAME.players.find(p => p.isLocal);
+    if (local) {
+      sendNet({ type: 'local', id: local.id, x: local.x, y: local.y, angle: local.angle });
+    }
+  }
+}, 60);
+
+// Хост принимает local
+function handleNetLocal(msg) {
+  if (!isHost) return;
+  const p = GAME.players.find(x => x.id === msg.id);
+  if (p) {
+    // Плавно, но просто ставим
+    p.x = msg.x; p.y = msg.y; p.angle = msg.angle;
+  }
+}
+// Переопределяем обработчик
+const origHandle = handleNet;
+handleNet = function(msg) {
+  if (msg.type === 'local') { handleNetLocal(msg); return; }
+  origHandle(msg);
+};
+
+// Клиент при конце игры
+// (хост шлёт ended)
+
+/* ---------- Старт ---------- */
+document.addEventListener('touchmove', e => {
+  if (GAME.state === 'play') e.preventDefault();
+}, { passive: false });
+
+// Начальный экран
+openScreen('menu');
+</script>
+</body>
+</html>
